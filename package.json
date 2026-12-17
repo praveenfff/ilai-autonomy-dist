@@ -45,6 +45,7 @@
 			"entry": "main.mjs",
 			"mode": "unit",
 			"unit": "ilai-autonomy.service",
+			"cli": "cli.mjs",
 			"start": [
 				"autonomy",
 				"service",
