@@ -1,0 +1,873 @@
+{
+	"tools": [
+		{
+			"name": "autonomy_status",
+			"description": "List the tickets Autonomy holds: each one's key, stage badge, what is happening now and whether it waits for the person, and how many wait for the person.",
+			"params": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			},
+			"effect": "read"
+		},
+		{
+			"name": "autonomy_ticket",
+			"description": "Read one ticket Autonomy holds: its key, title, stage, what is happening, what it waits for, and its last summary or verdict.",
+			"params": {
+				"type": "object",
+				"required": ["key"],
+				"properties": {
+					"key": {
+						"type": "string",
+						"description": "The ticket's Jira key (for example BWAN-1234), or its GitHub issue number when the tracker is GitHub."
+					}
+				},
+				"additionalProperties": false
+			},
+			"effect": "read"
+		},
+		{
+			"name": "autonomy_work",
+			"description": "Ask Autonomy to work an issue end to end, the same as `autonomy run <KEY>`. Asks the person to approve a card first; its plan and questions come to them on Autonomy's page.",
+			"params": {
+				"type": "object",
+				"required": ["key"],
+				"properties": {
+					"key": {
+						"type": "string",
+						"description": "The issue's Jira key (for example BWAN-1234), or its GitHub issue number when the tracker is GitHub."
+					},
+					"instructions": {
+						"type": "string",
+						"maxLength": 500,
+						"description": "Optional instructions for the work, at most 500 characters: the person's approval card shows all of them."
+					}
+				},
+				"additionalProperties": false
+			},
+			"effect": "write",
+			"approval": "preview",
+			"scope": "parent"
+		},
+		{
+			"name": "mcp__ilai_ticket__ticket_read",
+			"bind": "ticket_read",
+			"description": "Read this ticket: its mandate and scope, stage, latest report, the inputs that reached it (newest first), its lab jobs, its worktree, and the lab configuration you may ask for.",
+			"params": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			},
+			"effect": "read",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__ticket_report",
+			"bind": "ticket_report",
+			"description": "Report this ticket's state to the controller (the only status channel; full mode applies defaults rather than raising questions). `progress` stays quiet; `waiting` means you wait for a message; `ready` means the result is ready for review (give `jira_draft`, the Jira comment you propose). In full mode, `ready` requires a finished lab run with verdict FIXED or FIXED_LOCAL. An active run holds the report for its verdict. Without proof, build and verify with mcp__ilai_ticket__lab_plan; the third unproved `ready` ends the ticket unverified. `blocked` is only for what your lab scope does not cover — a credential Ilai does not hold, a deployment permission, product scope, an external resource Ilai cannot provision, the reporter's procedure: give `blocker` {kind, subject, needs, tried, options} and `question`, one complete question (what is needed, what you tried, the options). A question asking leave for in-scope work, one the operator already answered, or a sign-in the lab already asked about is refused, and nothing is recorded. It becomes part of the ticket's one question to the operator. `failed` could not be done; `dropped` nothing to do. Say exactly what was and was not verified.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"state": {
+						"type": "string",
+						"enum": ["progress", "waiting", "ready", "blocked", "failed", "dropped"]
+					},
+					"evidence": {
+						"type": "object",
+						"description": "Required with ready: direct observations (proved), mechanism explanation only (inferred), and what prevents the next verification step (pending). Every value is a short string. No capture or hypothesis is proof.",
+						"properties": {
+							"proved": {
+								"type": "string"
+							},
+							"inferred": {
+								"type": "string"
+							},
+							"pending": {
+								"type": "string"
+							}
+						},
+						"required": ["proved", "inferred", "pending"],
+						"additionalProperties": false
+					},
+					"summary": {
+						"type": "string",
+						"description": "What you did and found, for the operator (markdown, ≤ 4000 characters)."
+					},
+					"question": {
+						"type": "string",
+						"description": "The question to classify; only with blocked/waiting and `blocker`. Full mode answers it with the documented default and an assumption."
+					},
+					"blocker": {
+						"type": "object",
+						"description": "With a blocked question: what only the operator can give. kind: credential, deployment_permission, product_scope, external_resource, reporter_info, budget (no fix attempt left), harness_cost (over 200 lines of custom harness), harness_defect (a runner, recipe check, or build preamble failed — subject: what, needs: the exact fix, tried: the job IDs and what each showed. Only runner defects can start automatic runner repair. Ilai's own build or test setup defects go to Ilai's repair), environment. subject: what it is about, in a few words (the same subject is one question). needs: exactly what is needed. tried: what you already tried (at least two for external_resource and reporter_info). options: what the operator can choose.",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"credential",
+									"deployment_permission",
+									"product_scope",
+									"external_resource",
+									"reporter_info",
+									"budget",
+									"harness_cost",
+									"harness_defect",
+									"environment"
+								]
+							},
+							"subject": {
+								"type": "string"
+							},
+							"needs": {
+								"type": "string"
+							},
+							"tried": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"options": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": ["kind", "subject", "needs", "tried", "options"],
+						"additionalProperties": false
+					},
+					"assumptions": {
+						"type": "array",
+						"description": "Documented defaults or interpretation choices you used. The controller stores these with the ticket and prints them in the Jira result and draft PR.",
+						"items": {
+							"type": "string"
+						}
+					},
+					"jira_draft": {
+						"type": "string",
+						"description": "With ready: the proposed result text (root cause, change, verification, limits). The controller applies its publish policy."
+					},
+					"copies": {
+						"type": "array",
+						"description": "Your answer for each place Ilai told you still holds a value or name your change replaced, with ready or before it: {path, line, decision, why}, as listed. decision: `changed` (you changed it in a later commit), `unrelated` (a different thing that happens to hold the same number or name) or `intentionally-unchanged` (the same thing, which must keep its old value). why is a sentence that says what that line is; without one, unrelated and intentionally-unchanged do not count.",
+						"maxItems": 60,
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"line": {
+									"type": "number",
+									"minimum": 1
+								},
+								"decision": {
+									"type": "string",
+									"enum": ["changed", "unrelated", "intentionally-unchanged"]
+								},
+								"why": {
+									"type": "string"
+								}
+							},
+							"required": ["path", "line", "decision"],
+							"additionalProperties": false
+						}
+					}
+				},
+				"required": ["state", "summary"],
+				"additionalProperties": false
+			},
+			"effect": "write",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__lab_build",
+			"bind": "lab_build",
+			"description": "Build this ticket's worktree in the dev container as a background job, and return at once with its id. Its result (exit status, duration, artifact SHA-256, log path) arrives later as a new message — do not poll or sleep. Profiles: `click-core` (make click-build-core, the click binary), `click-deb` (make click-package-deb, the DEB a testbed takes; runs Click's tests), `go-test` (gofmt, generate missing Go sources using the checkout's build rules, then `go test` of one package of dplane/gogwutils, given as `package`, e.g. `infmultihoming` — minutes, not hours), `infhostd-bin` (the gateway's host /bin/infhostd, built as the release builds it, to dist/ilai-infhostd/infhostd), `<name>-bin` for every other Go command of dplane/gogwutils (gencfg, linkmonitor, infovlproxy, infdtls, infprobed, infgwdiag, infhostmon, infmacaddrtool, runfrrcmdlist, nsccigen: its heph target, to dist/ilai-go/<name>, checked to hold the commit), `go-build-all` (every Go binary at once, into dist/bin/amd64: does it all compile). One build per ticket worktree runs at a time; another for that worktree waits its turn. Independent worktrees can build at once; Click builds take turns in the build container (they share its tracker memory), and a testie that crashed on the container's stale tracker memory is cleaned and built again by itself — not yours to fix.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"profile": {
+						"type": "string",
+						"enum": [
+							"click-core",
+							"click-deb",
+							"go-test",
+							"go-build-all",
+							"gencfg-bin",
+							"infdtls-bin",
+							"infgwdiag-bin",
+							"infhostd-bin",
+							"infhostmon-bin",
+							"infmacaddrtool-bin",
+							"infovlproxy-bin",
+							"linkmonitor-bin",
+							"runfrrcmdlist-bin",
+							"infprobed-bin",
+							"nsccigen-bin",
+							"frr-deb",
+							"ike-deb",
+							"gogwutils-deb",
+							"cplanegolang-deb",
+							"dcpltrkrs-deb",
+							"keepalived-deb",
+							"cplanectrlr-deb",
+							"urlfilter-deb",
+							"qatengine-deb",
+							"gwinst-deb",
+							"dpbwtest-deb",
+							"gw-dev-update-pkg-deb"
+						],
+						"description": "Besides those above, `<module>-deb` for every module of the gateway container infiot packages as a DEB (frr, ike, gogwutils, cplanegolang, dcpltrkrs, keepalived, cplanectrlr, urlfilter, qatengine, gwinst, dpbwtest): its DEB where QE's update-pkg takes it, what it holds recorded"
+					},
+					"package": {
+						"type": "string",
+						"description": "go-test: the package path under dplane/gogwutils, e.g. infmultihoming"
+					}
+				},
+				"required": ["profile"],
+				"additionalProperties": false
+			},
+			"effect": "write",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__lab_probe",
+			"bind": "lab_probe",
+			"description": "Read live gateway state before forming a hypothesis. Checks are names from a closed catalogue, never commands: routes, bgp, overlay-paths, flows (requires filter with any of source, destination, sourcePort, destinationPort, protocol), interfaces, links, nat, ipsec-sa, ha-state, policy, versions, programs, logs:<program> (lines 5..200, default 80), config:<section> (interfaces, overlay, bgp, nat, ipsec). Devices must be gateways of the selected testbed. The recipe has observations only. On the ticket's held testbed no new lease is taken; otherwise the controller chooses a free permitted testbed and leases it for at most 15 minutes. Outside a held run, at most six probes per ticket per day. A gateway-changing stage of the ticket's run refuses a probe. The masked, bounded result arrives as a message; end your turn rather than polling.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"testbed": {
+						"type": "string"
+					},
+					"devices": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"minItems": 1,
+						"maxItems": 8,
+						"uniqueItems": true
+					},
+					"checks": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"minItems": 1,
+						"maxItems": 16
+					},
+					"filter": {
+						"type": "object",
+						"properties": {
+							"source": {
+								"type": "string"
+							},
+							"destination": {
+								"type": "string"
+							},
+							"sourcePort": {
+								"type": "number"
+							},
+							"destinationPort": {
+								"type": "number"
+							},
+							"protocol": {
+								"type": "string",
+								"enum": ["tcp", "udp", "icmp"]
+							}
+						},
+						"additionalProperties": false
+					},
+					"lines": {
+						"type": "number",
+						"minimum": 5,
+						"maximum": 200
+					}
+				},
+				"required": ["devices", "checks"],
+				"additionalProperties": false
+			},
+			"effect": "write",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__lab_portal_read",
+			"bind": "lab_portal_read",
+			"description": "Read the testbed's portal tenant read-only before you declare a portal change: its gateways (those named, else every one) and the objects they refer to, of the kinds named (else every kind the reviewed runner knows) — each object's kind, name, id and field values, a secret only as set or unset. Nothing is changed. The same guards as a probe: a gateway-changing stage of the ticket's run refuses it, on the ticket's held testbed no new lease is taken, otherwise the controller leases a free permitted testbed for at most 15 minutes, and outside a held run at most six reads per ticket per day. The masked, bounded result arrives as a message; end your turn rather than polling.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"testbed": {
+						"type": "string"
+					},
+					"devices": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"minItems": 1,
+						"maxItems": 16,
+						"uniqueItems": true
+					},
+					"kinds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"minItems": 1,
+						"maxItems": 32,
+						"uniqueItems": true
+					}
+				},
+				"additionalProperties": false
+			},
+			"effect": "write",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__lab_bisect",
+			"bind": "lab_bisect",
+			"description": "Find which published release introduced an already-reproduced regression. `recipe` is the baseline recipe's relative path in this worktree; its trigger/failure contract must be identical to the kept reproduced baseline. `good` and `bad` are published releases of that line, good older than bad, with bad matching that baseline. The controller tests at most five binary-search midpoints as ordinary baseline-only lab runs on the baseline's testbed, with the same devices and cleanup. An uninstallable release is skipped and named. The final message reports good/bad evidence endpoints and git log between their release tags when both tags exist. Refused once 60% of the lab-time budget is used. Results arrive as messages; do not poll.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"recipe": {
+						"type": "string"
+					},
+					"good": {
+						"type": "string"
+					},
+					"bad": {
+						"type": "string"
+					}
+				},
+				"required": ["recipe", "good", "bad"],
+				"additionalProperties": false
+			},
+			"effect": "write",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__lab_topologies",
+			"bind": "lab_topologies",
+			"description": "The testbed the controller chooses for this bug (\"Chosen: <testbed> (<why>)\"): of those that have what it needs (an HA pair, an MT hub, MPLS, LTE, multi-WAN, a hub, two spokes, a segment besides GLOBAL, two or more controllers of its tenant — read from the issue, or the `needs` you give — and what your regression scripts and recipe need: spokes, hubs, segments, the tenant's controllers, read once by a snapshot or the portal), the free ones on the testbed dashboard, ranked (yours first, the bug's release line, the fewest gateways); then the other free candidates, and every testbed rejected with why. None fits what you gave: the reply says what is missing; report one blocker only when no testbed can give it. While the dashboard cannot be read, the choice is made from its last read, and the lab reads it again before the lease. With `testbed`, that testbed's every gateway: role, HA role, WAN interfaces and labels, LAN clients. Say in the plan what the topology cannot show.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"testbed": {
+						"type": "string"
+					},
+					"needs": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": ["ha", "mthub", "mpls", "lte", "multiWan", "hub", "spokes2", "segments2", "controllers2"]
+						},
+						"description": "What the bug needs of a testbed, when the issue's words do not say it right."
+					},
+					"regression": {
+						"type": "object",
+						"description": "The regression scripts the plan will run: what they take (spokes, hubs, segments, the tenant's controllers) is counted in the choice.",
+						"properties": {
+							"scripts": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"additionalProperties": false
+					}
+				},
+				"additionalProperties": false
+			},
+			"effect": "read",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__lab_plan",
+			"bind": "lab_plan",
+			"description": "For an Infiot logic bug, first consider scope local: a typed Go package/test name or one listed Click testie must fail on the base with expect_fail's contains/regex, then pass repeatedly on the committed candidate and pass its package/testie regression. Never supply a command; there is no testbed, lease, devices or lab-hour charge. A new _test.go or .testie is carried to the base by itself — commit the reproduction test with the fix (it is part of the pull request): one only in autonomy/repro is refused, and so is a plan naming coverage_commit (no longer used); a new check inside a product file (a Click element's self-test) never reaches the base, so write the reproduction as a _test.go or a .testie its target names. Use coverage to record why the unit test proves the bug and what a testbed would add. Otherwise propose this ticket's lab verification plan, baseline-only first unless an earlier reproduced baseline still qualifies: no fix is implemented before the bug is reproduced. A full plan is refused until its recipe contract, release and testbed have that reproduced baseline on record. A full Lab-mode run takes its own fresh baseline under its lease; outside Lab mode, reuse of the earlier baseline is conditional on the stage's checks. Keep the critical path visible: baseline fails → narrow patch builds → candidate passes → targeted regression passes → environment restored. Before designing verification, check controller/session direction, topology (including asymmetric HA), available policies and required roles/devices in `prerequisites`, and look for an existing QE test in `harness`. More than 200 lines of custom harness is refused: report one blocker (kind harness_cost) saying why that cost is needed. The controller checks it against the real testbed and runs it by itself once its readiness check (every sign-in its stages need — gcloud in the build container, the testbed dashboard, the portal tenant for tenant labels — checked at once) and any candidate build pass: within the ticket's scope no approval is needed. A dashboard that cannot be read does not stop a plan: the controller retries readiness, parked runs resume automatically, and only a dead interactive sign-in is HUMAN. Environment failures follow the automatic retry/reselection ladder; ordinary failed fixes are your work. A refuted fix is retried with a distinct commit, by itself, under the ticket's scope: the configured fix-attempt grant and its automatic approach/model ladder then apply; the reply says how many are used. `purpose: instrument` runs a candidate with added reads for evidence only: no regression, never FIXED, no fix attempt spent (at most two). A recipe's contract is its setup, tenant_labels, preconditions, trigger (with its waits and proofs), baseline_fail, candidate_pass and the observations those two read, and the `devices` they name (a gateway only deployed to or only observed is no part of it): an observation they do not read, a gateway only deployed to or only observed, a cleanup step, comments or formatting may be added after the baseline reproduced, with no new baseline; a changed contract needs only a new baseline-only run. Once a candidate has passed with a recipe that reproduced the bug on record, changing what its baseline_fail and candidate_pass judge (or the observations they read) also needs a reason in `gate_change`. Once the fix attempts are spent the plan is refused: then report one blocker (kind budget) naming the next approach. In this order: lease the testbed, snapshot every gateway, upgrade every gateway of the topology to `release` (the bug's release, via the portal), run your reproduction recipe on that baseline (it must show the bug), build the candidate, deploy it to `devices`, run the recipe `repeats` times on the candidate (each must pass), run the `regression` pyATS scripts/suites (required for scope full: the QE tests that exercise what the fix changes, e.g. dplane/tests/link_monitor/* for link-down handling; each script is read first, and one the testbed cannot run — too few spokes or hubs, no HA pair, a second segment: a regression script is given GLOBAL only — is refused; one that takes none of `devices` is warned of; one that does not pass runs once more on the candidate), restore the gateways to the release, run on the release what did not pass (a regression is only a script that fails twice with the candidate and passes on the release), free the testbed. If a testbed turns out not to fit after its lease (its tenant has fewer controllers than the plan needs), or its lease waits too long, the lab moves the same plan to the next candidate by itself: nothing to do. A testbed you name that cannot be used now is replaced by the chosen one (said in the reply). `scope: baseline-only` stops after reproducing (for a component without a deploy adapter, e.g. infgwdiag; click, infhostd, gencfg, linkmonitor, infovlproxy, infdtls and infprobed deploy). The recipe is a YAML file you write in the worktree: `devices` (role: device), optional `tenant_labels` [at most 32 explicit QE tenant labels] (e.g. `ns.controller.mode.direct=enable,ns.controller.mode.proxy=enable` as list items): before any trigger, QE reads the selected testbed tenant through its existing `bwan` environment, adds only labels missing before this job, verifies API and candidate-gateway delivery, and later restores only that added delta. Put required modes in this declaration; do not run a guessed portal shell workaround. Declare `controller_peer` {count: N, asn?, version?: match, operator?} when the bug needs the tenant to have N controllers: the lab prefers a testbed whose tenant has them already and then owns nothing; never use QE's add_controller or a portal shell. A missing/expired tenant credential or an incomplete restore remains a genuine blocker. Checked next: typed `setup.controller_mode` {device, direct?: enable|disable, proxy?: enable|disable}, or `setup.bgp_session` {device, neighbor, direction: controller_initiated, state: established, refresh?: boolean} — the latter uses existing FRR reads and a targeted clear when refresh is true, never peer recreation or a global restart. Runner 16: `setup.wan_link_probe_freq` {device, link?, frequency_ms | seconds (100..30000 ms), verify?: delivery|ka} sets a gateway WAN link's probe frequency through the portal tenant's WAN-link tag, proves the new probe_freq_ms reached the gateways and puts the previous value back on every exit (compare-and-swap); it is refused when the tag also reaches a gateway outside the testbed. `verify: ka` also waits for the keepalive the frequency derives (only code that derives it shows that: the release keeps 1000 ms/15, so a baseline uses delivery and asserts the keepalive in its observations). Never set it by a raw command. Prefer `trigger.tunnel_path_loss` {device, peer, preserve_peer: true} for an overlay-path impairment: the runner reads the actual paths, deprovisions only those associated with that peer, and later reprovisions only its owned paths; it does not invent a packet-drop counter. Use `observe.flow` {device, destination: IPv4:port, field} to retain typed native fields and distinguish absent from stale flows: `direct_paths` is not a native field. Runner 15 adds at most twelve typed `observe.capture` observations {dev, iface, filter, seconds (1..300, default 30), count (1..2000, default 500), when: trigger|now (default trigger)}: filter is only host/net/port/proto with and/or/not. Default captures start before the trigger; tcpdump keeps at most 200 text lines, removes its pcap and reads back its absence. A gateway capture can cost performance while it runs. Capture expectations are {capture: name, contains|absent|min_packets|max_packets}. A mutating generic `trigger` [{dev, exec, container?, timeout?} | {dev, iface, state: up|down} | {dev, ping: ip, count?}] requires an explicit read-only `proof` {dev, exec, expect}; success of the mutation and its active-state proof are separate. Command records separate stdout, stderr, exit code and completion. Assertions use stdout or explicit typed fields, never the command echo. `preconditions` [{name, dev, exec, container?, expect}] and `observe` may use the supported raw read or typed flow form. `baseline_fail` and `candidate_pass` [{observe: name, one matcher: regex|not_regex|contains|not_contains on the answer's text or on a named `field`'s own text, equals|not_equals or at_least|at_most on a named `field`}] must attach only to their actual stdout or native scalar field. Every expectation (preconditions' and proofs' too) has exactly one matcher; equals compares a typed value (`equals: 2` is the value 2, never the 2 inside spoke2); from runner 12 equals/not_equals also compare a whole trimmed stdout. A string a command prints unconditionally (`echo X`, `printf X`) is no evidence: read it from the gateway (`grep X`, `test … && echo X` are fine). From runner 12 a precondition may say `after: false`: not read again after the cleanup (a transient flow with an ephemeral port). `cleanup` [{restore: baseline}] restores this run's declared tenant and path delta. Setup or precondition failure prevents the trigger; a trigger execution or activation failure is not NOT_REPRODUCED; cleanup failure quarantines until restored: a baseline that showed the bug before its cleanup failed is kept as evidence (reproduced; cleanup failed), but no candidate is tested until the testbed is proven restored (the controller's bounded repair checks it again, reinstalls the release, or reprovisions one peer first). An absent background trigger is a wait [{wait: s, proof}] and must not count as a distinct refuted trigger. After two distinct, genuinely executed and independently disproved trigger mechanisms stop and report one blocker (kind reporter_info) for the reporter's exact commands; do not speculate on a third. Container commands may not contain single quotes; the gateway's CLI is `/opt/infiot/bin/infcli.py` (container: true). The controller checks the recipe before any run — its commands, quoting, regexes, empty-answer checks, read-only preconditions, /tmp handoffs and tuple directions — and says every problem at once. Raw exec commands are screened automatically: one line, at most 4000 characters; transfers only to loopback or a device of the selected testbed; unrecognized shell syntax and destructive, credential or portal operations are refused with no approval question. After three refusals, use typed actions or simple read-only commands instead of another wrapper. A recipe's wrong command/path or missing precondition is yours to correct before claiming the bug reproduced; a shell exit 127 and a command-not-found log are not a candidate verdict. Each of baseline_fail and candidate_pass needs a regex or contains that an empty answer does not satisfy, and candidate_pass must not already hold on the release's run: it names what only the fixed code shows (else INCONCLUSIVE). Commit the fix first: a worktree with changes not committed is refused (autonomy/ is the lab's and does not count). When multi-candidate mode is enabled, `candidates` may list up to the configured number of distinct full commit SHAs on the ticket branch or its numbered sibling branches; all are built and independently criticized, then the accepted smallest diff alone enters the lab (earliest wins a tie). One lab attempt and the same caps cover the whole set. After proposing, end your turn: the result arrives as a message.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"testbed": {
+						"type": "string",
+						"description": "Optional (or \"auto\"): the controller chooses a free testbed that fits (mcp__ilai_ticket__lab_topologies says which); name one only to take another of its free candidates — one that cannot be used now is replaced by the choice."
+					},
+					"prerequisites": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "The controller/session direction, topology/HA state, available policies, and required devices/roles you actually checked before designing verification."
+					},
+					"harness": {
+						"type": "object",
+						"description": "Challenge custom tooling: the QE test/runner you can reuse, lines of new verification code proposed (0 when reuse), and why that cost is necessary. Over 200 lines is refused for an operator decision.",
+						"properties": {
+							"existing_qe": {
+								"type": "string"
+							},
+							"new_code_lines": {
+								"type": "number"
+							},
+							"justification": {
+								"type": "string"
+							}
+						},
+						"required": ["existing_qe", "new_code_lines", "justification"],
+						"additionalProperties": false
+					},
+					"why": {
+						"type": "string",
+						"description": "Why this topology fits the bug and the fix."
+					},
+					"coverage": {
+						"type": "string",
+						"description": "What this topology can and cannot show for this bug."
+					},
+					"release": {
+						"type": "string",
+						"description": "The release every gateway is upgraded to first: any published build of the ticket's line (the branch the candidate is built from) — the newest by default, or the issue's recorded affected release — your choice, no approval. An unpublished version is refused."
+					},
+					"restoreFrom": {
+						"type": "string",
+						"enum": ["manifest", "infhostd"],
+						"description": "For a gateway whose infhostd and software manifest disagree: the reading to restore after the run. Omit it to rebaseline a readable mismatch one-way (the proved release becomes the new baseline, no restore)."
+					},
+					"devices": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "Gateways the candidate is deployed to (every gateway is upgraded to the release first, whatever this says): the ones the bug runs on, e.g. one spoke and its hub, or [\"all\"] for every gateway. An HA pair is both units or neither."
+					},
+					"needs": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": ["ha", "mthub", "mpls", "lte", "multiWan", "hub", "spokes2", "segments2", "controllers2"]
+						},
+						"description": "What the bug needs of the testbed: it must have each, or coverage names the ones this run cannot show."
+					},
+					"scope": {
+						"type": "string",
+						"enum": ["full", "baseline-only", "local"]
+					},
+					"test": {
+						"description": "scope local only: a Go package under dplane/gogwutils with an optional plain test name, or one Click testie target listed by click.mk",
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["go", "click"]
+							},
+							"package": {
+								"type": "string"
+							},
+							"run": {
+								"type": "string",
+								"pattern": "^[A-Za-z0-9_./-]+$"
+							},
+							"target": {
+								"type": "string",
+								"pattern": "^click-testie-[a-z0-9-]+$"
+							}
+						},
+						"required": ["kind"],
+						"additionalProperties": false
+					},
+					"expect_fail": {
+						"description": "scope local only: what the failing base test must print; an exit status alone proves nothing",
+						"type": "object",
+						"properties": {
+							"contains": {
+								"type": "string"
+							},
+							"regex": {
+								"type": "string"
+							}
+						},
+						"additionalProperties": false
+					},
+					"candidates": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"pattern": "^[0-9a-f]{40}$"
+						},
+						"minItems": 2,
+						"maxItems": 3,
+						"uniqueItems": true,
+						"description": "Opt-in only: distinct candidate commit SHAs on this ticket's branch or its numbered sibling branches. The controller builds and criticizes each, then selects one automatically."
+					},
+					"purpose": {
+						"type": "string",
+						"enum": ["fix", "instrument"],
+						"description": "fix (default): a candidate fix. instrument: a candidate with added reads, for evidence only — no regression, never FIXED, no fix attempt spent; at most two."
+					},
+					"component": {
+						"type": "string",
+						"description": "Give exactly one of `component` and `components` (neither or both is refused). `component`: the one component the fix changes: click, infhostd, a Go daemon of the dataplane container (gencfg, linkmonitor, infovlproxy, infdtls, infprobed), or a module of the container infiot packages as a DEB (frr, ike, gogwutils, cplanegolang, dcpltrkrs, keepalived, cplanectrlr, urlfilter, qatengine, gwinst, dpbwtest: gogwutils is every Go daemon at once, cplanegolang is pubsub) deploy; another Go command (infgwdiag, …) or a module left out (squid, ndpi, suricata-library, suricata-configs, …) is reproduced only (scope baseline-only)"
+					},
+					"components": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"minItems": 1,
+						"maxItems": 6,
+						"uniqueItems": true,
+						"description": "Give exactly one of `component` and `components` (neither or both is refused). `components`: every deployable component changed by base..HEAD (1..6); the first is the primary one. Ilai derives ownership from the product manifests and refuses unexplained omissions."
+					},
+					"notDeployed": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"component": {
+									"type": "string"
+								},
+								"why": {
+									"type": "string"
+								}
+							},
+							"required": ["component", "why"],
+							"additionalProperties": false
+						},
+						"description": "Diff-owned components deliberately not deployed, each with why; recorded with the evidence."
+					},
+					"recipe": {
+						"type": "string",
+						"description": "Path of the recipe in the worktree, e.g. autonomy/repro/BWAN-123.yaml"
+					},
+					"gate_change": {
+						"type": "string",
+						"description": "Why this recipe's proof gate (its baseline_fail, candidate_pass and the observations they read) must differ from the ticket's proven recipe: the one that reproduced the bug on record and that a candidate passed. Without it such a plan is refused; the reply, the operator and the critic see what changes. Add new reads as observations instead whenever you can: an observation no baseline_fail or candidate_pass reads changes no gate."
+					},
+					"repeats": {
+						"type": "number"
+					},
+					"build": {
+						"type": "object",
+						"properties": {
+							"cmd": {
+								"type": "string"
+							},
+							"cwd": {
+								"type": "string"
+							}
+						},
+						"required": ["cmd"],
+						"additionalProperties": false,
+						"description": "CI adapter only: optional confined candidate build command."
+					},
+					"regression_command": {
+						"type": "object",
+						"properties": {
+							"cmd": {
+								"type": "string"
+							},
+							"cwd": {
+								"type": "string"
+							}
+						},
+						"required": ["cmd"],
+						"additionalProperties": false,
+						"description": "CI adapter only: confined test command after verification; without one, no regression runs."
+					},
+					"regression": {
+						"type": "object",
+						"properties": {
+							"scripts": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"description": "QE pyATS scripts QE's mapping lists, named any way: link_monitor_2_regular_links, a path with dplane/tests/<dir>/<name>.py in it (any clone), <name>.py:<testcase>, <name>.py::<Class>::<test>, a bare testcase name or a TestRail id (C48872094). It runs as -ts <name> (-tc <testcase> when each script names one)"
+							},
+							"suites": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"description": "QE suites, each by its directory under dplane/tests (link_monitor): it runs as -td <dir>"
+							}
+						}
+					}
+				},
+				"required": ["why", "coverage", "release", "devices", "scope", "recipe"],
+				"additionalProperties": false
+			},
+			"effect": "write",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__lab_status",
+			"bind": "lab_status",
+			"description": "This ticket's lab plan and run: its state, each stage's state and detail, the verdict, and the commands each stage runs.",
+			"params": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false
+			},
+			"effect": "read",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__lab_job",
+			"bind": "lab_job",
+			"description": "A lab job of this ticket: its state, exit status, artifacts and the end of its log (`lines`, default 80, at most 400), read as text: each command the runner ran ($ …) with its decoded stdout/stderr and exit beneath it (the runner's hex captures decoded), colour codes removed, repeated lines folded (×N). `find`: only the lines containing it (case-insensitive), from the whole log's last 2 MB. `problems`: only error and warning lines, each with the line before and after.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"job": {
+						"type": "string"
+					},
+					"lines": {
+						"type": "number"
+					},
+					"find": {
+						"type": "string"
+					},
+					"problems": {
+						"type": "boolean"
+					}
+				},
+				"required": ["job"],
+				"additionalProperties": false
+			},
+			"effect": "read",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__ticket_report",
+			"bind": "ticket_report_v2",
+			"description": "Report this ticket's state. Progress stays quiet. With ready, describe what was proved, inferred, and remains pending; give your proposed Jira draft. Ready requires controller-held proof and review and cannot bypass either. Use mcp__ilai_ticket__lab_plan to propose verification. With waiting, blocked or failed, report the blocker as a diagnostic. Ask only for a product decision that genuinely cannot be made within the approved scope: give question_kind, question_subject, question, why_stopped and recommended_answer (question_choices is optional). Attempt ordinary repairs and in-scope work without asking. Credentials and scoped approvals come from the controller, never from a worker report. Do not include secrets.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"state": {
+						"type": "string",
+						"enum": ["progress", "waiting", "ready", "blocked", "failed", "dropped"]
+					},
+					"evidence": {
+						"type": "object",
+						"description": "Required with ready: direct observations (proved), mechanism explanation only (inferred), and what prevents the next verification step (pending). Every value is a short string. No capture or hypothesis is proof.",
+						"properties": {
+							"proved": {
+								"type": "string"
+							},
+							"inferred": {
+								"type": "string"
+							},
+							"pending": {
+								"type": "string"
+							}
+						},
+						"required": ["proved", "inferred", "pending"],
+						"additionalProperties": false
+					},
+					"summary": {
+						"type": "string",
+						"description": "What you did and found, for the operator (markdown, ≤ 4000 characters)."
+					},
+					"question": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 800
+					},
+					"blocker": {
+						"type": "object",
+						"description": "Diagnostic only: what stopped, what you tried and remaining options. It does not request approval or extend scope.",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"credential",
+									"deployment_permission",
+									"product_scope",
+									"external_resource",
+									"reporter_info",
+									"budget",
+									"harness_cost",
+									"harness_defect",
+									"environment"
+								]
+							},
+							"subject": {
+								"type": "string"
+							},
+							"needs": {
+								"type": "string"
+							},
+							"tried": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"options": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": ["kind", "subject", "needs", "tried", "options"],
+						"additionalProperties": false
+					},
+					"assumptions": {
+						"type": "array",
+						"description": "Documented defaults or interpretation choices you used. The controller stores these with the ticket and prints them in the Jira result and draft PR.",
+						"items": {
+							"type": "string"
+						}
+					},
+					"jira_draft": {
+						"type": "string",
+						"description": "With ready: the proposed result text (root cause, change, verification, limits). The controller applies its publish policy."
+					},
+					"copies": {
+						"type": "array",
+						"description": "Your answer for each place Ilai told you still holds a value or name your change replaced, with ready or before it: {path, line, decision, why}, as listed. decision: `changed` (you changed it in a later commit), `unrelated` (a different thing that happens to hold the same number or name) or `intentionally-unchanged` (the same thing, which must keep its old value). why is a sentence that says what that line is; without one, unrelated and intentionally-unchanged do not count.",
+						"maxItems": 60,
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"line": {
+									"type": "number",
+									"minimum": 1
+								},
+								"decision": {
+									"type": "string",
+									"enum": ["changed", "unrelated", "intentionally-unchanged"]
+								},
+								"why": {
+									"type": "string"
+								}
+							},
+							"required": ["path", "line", "decision"],
+							"additionalProperties": false
+						}
+					},
+					"question_kind": {
+						"type": "string",
+						"enum": [
+							"credential",
+							"spending",
+							"live-infrastructure",
+							"irreversible-action",
+							"product-decision",
+							"explicit-signoff"
+						]
+					},
+					"question_subject": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 120
+					},
+					"why_stopped": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 600
+					},
+					"recommended_answer": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 600
+					},
+					"question_choices": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 6,
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 80
+								},
+								"label": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 120
+								}
+							},
+							"required": ["id", "label"],
+							"additionalProperties": false
+						}
+					}
+				},
+				"required": ["state", "summary"],
+				"additionalProperties": false
+			},
+			"effect": "write",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		},
+		{
+			"name": "mcp__ilai_ticket__lab_ask",
+			"bind": "lab_ask",
+			"description": "Ask Ilai's Lab agent to investigate on a testbed and report, in plain words. Give the ask (what to find out, at most 2,000 characters) and, when you know them, the testbed and the devices it may name (at most 8). It starts unattended on a short lease of a permitted testbed, never the ticket's held testbed, when no gateway-changing stage of your run is running, with a typed-tier delegation: it reads, may hold one impairment at a time on a device, runs a recipe and QE's regression, and Lab undoes what it changed from its own change log. It has no raw command line of its own (the runner ships an exec phase and Lab reads it, but no tool of the agent sends a line, and a line the runner reads as refused is final), no snapshot, no merge and no hypervisor tool. At most 4 asks a ticket a day, 45 minutes each, counted against the ticket's lab hours; a gateway-changing stage refuses one. Its report arrives as a message: it is evidence, never proof — propose a recipe it gives you with lab_plan, and never call your fix verified because the agent said so. End your turn rather than polling.",
+			"params": {
+				"type": "object",
+				"properties": {
+					"ask": {
+						"type": "string",
+						"description": "What to find out, in plain words: the question, the devices and the behaviour you need to see."
+					},
+					"testbed": {
+						"type": "string",
+						"description": "Optional: a free testbed it may lease (one lab_topologies says is free and fits). Left out, the controller chooses a permitted one."
+					},
+					"devices": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"minItems": 1,
+						"maxItems": 8,
+						"uniqueItems": true,
+						"description": "The devices it may name: gateways, clients or routers of that testbed (by default the testbed's own, up to 8)."
+					}
+				},
+				"required": ["ask"],
+				"additionalProperties": false
+			},
+			"effect": "write",
+			"scope": "bound",
+			"subagents": true,
+			"timeoutMs": 60000
+		}
+	]
+}
