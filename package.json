@@ -11,7 +11,8 @@
 		"extension": 1,
 		"id": "autonomy",
 		"os": [
-			"linux"
+			"linux",
+			"darwin"
 		],
 		"app": {
 			"title": "Autonomy",
@@ -58,9 +59,9 @@
 			],
 			"present": "config.json",
 			"texts": {
-				"setup": "run Autonomy's own `cli.mjs` with `install --repo <path of a clone>` from its package folder",
-				"down": "turn it on in Settings › Extensions, or start its unit: `systemctl --user start ilai-autonomy.service`",
-				"elsewhere": "Autonomy's service runs on a Linux device (a systemd user service), not this one: add a Linux device (Settings › Add device) and install the Autonomy extension there"
+				"setup": "Autonomy runs on Linux and macOS: run Autonomy's own `cli.mjs` with `install --repo <path of a clone>` from its package folder",
+				"down": "turn it on in Settings › Extensions (its row's switch)",
+				"elsewhere": "Autonomy runs on a Linux or macOS device, not this one: add one in Settings › Add device and install the Autonomy extension there"
 			},
 			"legacy": {
 				"wire": "flat",
