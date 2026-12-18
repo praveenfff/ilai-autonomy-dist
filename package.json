@@ -58,8 +58,8 @@
 			],
 			"present": "config.json",
 			"texts": {
-				"setup": "run `{cli} autonomy install --repo <path of a clone>` on it",
-				"down": "run `{cli} autonomy doctor` on the device: it says why, and what starts it (`{cli} autonomy service on`)",
+				"setup": "run Autonomy's own `cli.mjs` with `install --repo <path of a clone>` from its package folder",
+				"down": "turn it on in Settings › Extensions, or start its unit: `systemctl --user start ilai-autonomy.service`",
 				"elsewhere": "Autonomy's service runs on a Linux device (a systemd user service), not this one: add a Linux device (Settings › Add device) and install the Autonomy extension there"
 			},
 			"legacy": {
