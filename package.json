@@ -1,6 +1,6 @@
 {
 	"name": "ilai-autonomy",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": true,
 	"type": "module",
 	"description": "Ilai Autonomy: works your Jira bugs end to end, on Ilai Lab",
@@ -112,7 +112,7 @@
 			"mcp.proxy:*github*"
 		],
 		"depends": {
-			"lab": "=0.1.0"
+			"lab": "=0.1.1"
 		}
 	},
 	"repository": {

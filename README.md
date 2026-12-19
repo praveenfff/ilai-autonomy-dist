@@ -10,7 +10,7 @@ The source is [praveenfff/ilai-autonomy](https://github.com/praveenfff/ilai-auto
 
 Autonomy's source imports Lab through relative paths (`../lab/public/*`, and the Lab modules those re-export). The build bundles those modules into `main.mjs`, the same way Ilai's own bundle inlines them: the dist carries the same Lab code and version (0.1.0), and the manifest still declares `depends.lab`: `=0.1.0`, which Ilai and `ext test --with` check. No `kit.extension("lab")` call is used at runtime.
 
-This build bundles the pinned QE reproduction runner (runner 31, tag `runner-v31`) in `runner-bundle/`, taken from tag runner-v31 of the runner repository and verified file by file against `runner-pin.json`, `VERSION` and `PINS`.
+This build bundles the pinned QE reproduction runner (runner 32, tag `runner-v32`) in `runner-bundle/`, taken from tag runner-v32 of the runner repository and verified file by file against `runner-pin.json`, `VERSION` and `PINS`.
 
 ## Licence
 
