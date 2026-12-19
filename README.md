@@ -2,7 +2,7 @@
 
 The built, installable copy of **Ilai Autonomy** — the `autonomy` extension (Jira bugs worked end to end on Ilai Lab) — for Ilai.
 
-Install it on a device with `ilai-agent ext install git:github.com/praveenfff/ilai-autonomy-dist` (or Settings › Devices › the device › Extensions › From GitHub: `git:github.com/praveenfff/ilai-autonomy-dist`). It depends on Lab (`depends.lab`: `~0.1.1`), which Ilai resolves from the installed Lab package.
+Install it on a device with `ilai-agent ext install git:github.com/praveenfff/ilai-autonomy-dist` (or Settings › Devices › the device › Extensions › From GitHub: `git:github.com/praveenfff/ilai-autonomy-dist`). It depends on Lab (`depends.lab`: `~0.1.8`), which Ilai resolves from the installed Lab package.
 
 The source is [praveenfff/ilai-autonomy](https://github.com/praveenfff/ilai-autonomy), private, in its `extension/` folder; this repository holds only what `extension/scripts/build-dist.mjs` builds from it (`main.mjs`, `cli.mjs`, the manifest, `chat/`, `runner-bundle/`, `runner-pin.json`, this README, `LICENSE` and `.gitignore`).
 
