@@ -43,7 +43,7 @@
 			]
 		},
 		"service": {
-			"entry": "main.mjs",
+			"entry": "entry.mjs",
 			"mode": "unit",
 			"unit": "ilai-autonomy.service",
 			"cli": "cli.mjs",
@@ -62,11 +62,6 @@
 				"setup": "Autonomy runs on Linux and macOS: run Autonomy's own `cli.mjs` with `install --repo <path of a clone>` from its package folder",
 				"down": "turn it on in Settings › Extensions (its row's switch)",
 				"elsewhere": "Autonomy runs on a Linux or macOS device, not this one: add one in Settings › Add device and install the Autonomy extension there"
-			},
-			"legacy": {
-				"wire": "flat",
-				"key": "operator.key",
-				"keyRead": "plain"
 			}
 		},
 		"actions": {
